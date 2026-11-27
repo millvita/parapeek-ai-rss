@@ -1,0 +1,28 @@
+name: Update AI News Feed
+
+on:
+  schedule:
+    # 1時間ごと（UTCの毎時17分）。JSTとの時差は関係なく毎時動きます
+    - cron: "17 * * * *"
+  workflow_dispatch: # GitHub画面から手動実行も可能
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Generate feed
+        run: python generate_feed.py
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add docs/feed.xml docs/index.html
+          git diff --cached --quiet || git commit -m "Update feed"
+          git push
