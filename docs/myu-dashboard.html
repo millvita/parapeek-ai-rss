@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=960, initial-scale=1">
+<!--
+  ミュウ・ダッシュボード for Echo Show 5（試作 v1.2 / 2026-11-20）
+  ============================================================
+  使い方（Silkブラウザ・全世代共通＝Hey Museが入れられない第3世代でも使える）：
+    1. このファイルと myu-avatar.webp は parapeek-ai-rss リポジトリの
+       docs/ に同梱済み。feed.xml と同じフォルダなので、GitHub Pages
+       公開後はAIニュースが自動で最新表示になる。
+       公開URL：https://<あなたのID>.github.io/parapeek-ai-rss/myu-dashboard.html
+    2. Echo Show 5で「アレクサ、Silkを開いて」→ 公開URLを開いてブックマーク。
+  注意：
+    - ニュースは feed.xml（相対パス）を fetch する。取れない場合は
+      下の SAMPLE_NEWS（2026-11-09のフィード実績・サンプル表示と明記）を出す。
+    - 時計は端末のタイムゾーン表示＋JST固定表記の両対応。Echo Show 5は
+      960×480。画面に合わせて全体が伸縮する（vminベース）。
+    - 常時表示を保つ定番の工夫（Keep Silk Open）は v1.2 で実装済み。
+      仕組みはループ動画ではなく無音mp3の再生し続け（dagammla/keep-silk-open
+      の iframe.html を2026-11-20に確認：audio要素をmuted+autoplayで作り、
+      初回操作でミュート解除、終了時に再読み込みして無限再生）。
+      自前ファイル keep-silk-open.mp3（5秒・無音・約20KB）を使うので外部依存なし。
+      ただしEcho Show 5実機／Silkでの効果は未検証。再生状態はフッターに表示。
+  出典：Echo Show 5 世代確認待ちの件（2026-11-20の会話）、
+  parapeek RSS試作（9媒体・最新30件・2026-11-09生成実績あり）。
+-->
+<title>ミュウ・ダッシュボード</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; background: #050208; overflow: hidden; }
+  body {
+    font-family: "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+    color: #f2eaff; display: flex;
+    background:
+      radial-gradient(120vmin 60vmin at 85% -10%, rgba(181,55,242,.28), transparent 60%),
+      radial-gradient(90vmin 50vmin at -10% 110%, rgba(124,58,237,.22), transparent 60%),
+      linear-gradient(135deg, #0a0614 0%, #050208 55%, #12041f 100%);
+  }
+  /* 左：アバター＋ミュウと話すボタン */
+  .left {
+    width: 34%; min-width: 300px; padding: 2.2vmin;
+    display: flex; flex-direction: column; align-items: center; gap: 1.6vmin;
+    border-right: 1px solid rgba(181,55,242,.35);
+  }
+  .avatar {
+    width: 100%; aspect-ratio: 1 / 1; object-fit: cover; object-position: top center;
+    border-radius: 2vmin; border: 2px solid #b537f2;
+    box-shadow: 0 0 3vmin rgba(181,55,242,.55);
+  }
+  .name { font-size: 4.2vmin; font-weight: 700; letter-spacing: .35em; color: #e9d5ff; }
+  .status { font-size: 2.4vmin; color: #c4b5fd; }
+  .status .dot { color: #4ade80; }
+  .chat-btn {
+    display: block; width: 100%; text-align: center; text-decoration: none;
+    font-size: 3.4vmin; font-weight: 700; color: #fff;
+    background: linear-gradient(90deg, #7c3aed, #b537f2);
+    border-radius: 1.6vmin; padding: 2.4vmin 1vmin;
+    box-shadow: 0 0 2.4vmin rgba(181,55,242,.6);
+  }
+  .chat-btn small { display: block; font-size: 2.2vmin; font-weight: 400; opacity: .85; margin-top: .4vmin; }
+  /* 右：時計＋ニュース */
+  .right { flex: 1; padding: 2.4vmin 3vmin; display: flex; flex-direction: column; min-width: 0; }
+  .clock { font-size: 13vmin; line-height: 1; font-weight: 800; letter-spacing: .04em; color: #fff;
+    text-shadow: 0 0 2.4vmin rgba(181,55,242,.8); font-variant-numeric: tabular-nums; }
+  .date { font-size: 3vmin; color: #d8b4fe; margin-top: .8vmin; }
+  .news-head {
+    margin-top: 2.2vmin; font-size: 2.6vmin; font-weight: 700; color: #e9d5ff;
+    border-bottom: 1px solid rgba(181,55,242,.4); padding-bottom: .8vmin;
+    display: flex; justify-content: space-between;
+  }
+  .news-head span:last-child { font-weight: 400; font-size: 2.2vmin; color: #a78bfa; }
+  #news { list-style: none; margin-top: 1.2vmin; }
+  #news li {
+    font-size: 2.9vmin; line-height: 1.45; padding: .9vmin 0;
+    border-bottom: 1px dashed rgba(168,139,250,.25);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #news li b { color: #c084fc; font-weight: 700; }
+  .foot { margin-top: auto; font-size: 2.2vmin; color: #8b7bb8; }
+</style>
+</head>
+<body>
+  <div class="left">
+    <img class="avatar" src="myu-avatar.webp" alt="ミュウ">
+    <div class="name">ミュウ</div>
+    <div class="status"><span class="dot">●</span> 待機中 — タップでチャットへ</div>
+    <a class="chat-btn" href="https://muse.ai">ミュウと話す<small>muse.ai を開く</small></a>
+  </div>
+  <div class="right">
+    <div class="clock" id="clock">--:--</div>
+    <div class="date" id="date">----年--月--日（-）</div>
+    <div class="news-head"><span>AIニュース</span><span id="feed-state">読み込み中…</span></div>
+    <ul id="news"></ul>
+    <div class="foot">Echo Show 5（960×480）用 · ネオン紫×黒 · Silkブラウザ表示用 · <span id="keep-state">常時表示：準備中…</span></div>
+  </div>
+<script>
+  // 時計（JST固定表示）
+  function tick() {
+    var now = new Date();
+    var fmt = new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit', hour12: false });
+    var dfmt = new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' });
+    document.getElementById('clock').textContent = fmt.format(now);
+    document.getElementById('date').textContent = dfmt.format(now) + ' JST';
+  }
+  tick(); setInterval(tick, 1000);
+
+  // サンプル（2026-11-09生成の feed.xml 実績から。feed.xml が取れない時のみ表示）
+  var SAMPLE_NEWS = [
+    ["GIGAZINE", "Claudeの記憶（メモリ）は夢見るDreaming機能で強化されており間違った記憶を修正することも可能"],
+    ["Google News JP", "グーグル、最安AIプランからGemini Proモデルを11月13日に削除 月額5ドルのAI Plusが対象"],
+    ["Google News JP", "Appleが競合のClaude Code向けに公式Xcodeプラグインを公開、シミュレーター操作もAI任せに"],
+    ["Google News JP", "Anthropic、Claude活用した創薬支援の成果公開。抗体設計・文書作成を効率化し開発期間短縮"],
+    ["Google News JP", "サカナAIが上場準備 スタートアップで国内最大級、生成AI専業初"],
+    ["GIGAZINE", "ゴールドマン・サックスは銀行員やトレーダーによるAIコーディングエージェントの使用を制限している、なぜか？"]
+  ];
+  var allItems = [], shown = 0, timer = null;
+  function render(items, label) {
+    var ul = document.getElementById('news'); ul.innerHTML = '';
+    var slice = items.slice(shown, shown + 5);
+    if (!slice.length) { shown = 0; slice = items.slice(0, 5); }
+    slice.forEach(function (it) {
+      var li = document.createElement('li');
+      var b = document.createElement('b'); b.textContent = '[' + it[0] + '] ';
+      li.appendChild(b); li.appendChild(document.createTextNode(it[1]));
+      ul.appendChild(li);
+    });
+    document.getElementById('feed-state').textContent = label;
+  }
+  function rotate() { shown += 5; render(allItems, document.getElementById('feed-state').textContent); }
+  fetch('feed.xml').then(function (r) { if (!r.ok) throw new Error('no feed'); return r.text(); })
+    .then(function (xml) {
+      var doc = new DOMParser().parseFromString(xml, 'text/xml');
+      var items = Array.prototype.slice.call(doc.querySelectorAll('item')).map(function (it) {
+        var t = it.querySelector('title').textContent.replace(/^\[(.+?)\]\s*/, '$1|');
+        var parts = t.split('|');
+        return [parts.length > 1 ? parts[0] : (it.querySelector('category') || {}).textContent || 'AI', parts.length > 1 ? parts[1] : parts[0]];
+      });
+      if (!items.length) throw new Error('empty');
+      allItems = items;
+      var d = doc.querySelector('lastBuildDate');
+      render(allItems, d ? '更新：' + d.textContent.slice(5, 16) : '最新フィード');
+      timer = setInterval(rotate, 20000);
+    })
+    .catch(function () {
+      allItems = SAMPLE_NEWS;
+      render(allItems, 'サンプル表示（2026-11-09のフィード）');
+      timer = setInterval(rotate, 20000);
+    });
+
+  // Keep Silk Open（v1.2）：無音mp3を再生し続けてSilkのホーム戻りを防ぐ試み。
+  // 初回はmuted+autoplay、画面タップ等でミュート解除（無音ファイルなので音は出ない）、
+  // 終了時に再読み込みして無限再生。止まったら1秒ごとに再開を試みる。
+  var keepAudio = document.createElement('audio');
+  keepAudio.controls = false; keepAudio.muted = true; keepAudio.autoplay = true;
+  function keepSrc() { return 'keep-silk-open.mp3?q=' + Date.now(); }
+  function keepReload() { keepAudio.src = keepSrc(); keepAudio.currentTime = 0; keepAudio.play().catch(function () {}); }
+  function keepState() { var el = document.getElementById('keep-state'); if (el) el.textContent = keepAudio.paused ? '常時表示：準備中…' : '常時表示：維持中'; }
+  var keepUnmuted = false;
+  function keepUnlock() { if (keepUnmuted) return; keepUnmuted = true; keepAudio.muted = false; keepReload(); }
+  keepAudio.onplaying = keepState;
+  keepAudio.onended = keepReload;
+  keepAudio.onpause = keepState;
+  ['keydown', 'pointerdown', 'click'].forEach(function (ev) { document.addEventListener(ev, keepUnlock); });
+  document.body.appendChild(keepAudio);
+  keepReload();
+  setInterval(function () { if (keepAudio.paused) keepReload(); keepState(); }, 1000);
+</script>
+</body>
+</html>
